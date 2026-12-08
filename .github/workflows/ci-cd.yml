@@ -1,0 +1,98 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+# Permissão mínima por padrão; cada job pede só o que precisa.
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/luiseduardotrsa/ticketflow-api
+
+jobs:
+  # Integração contínua: roda em todo push, PR e tag.
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: pip install -r requirements-dev.txt
+
+      - name: Testes (pytest)
+        run: pytest -v --junitxml=report.xml
+
+      - name: Publicar relatório de testes
+        if: always() # envia o relatório mesmo quando um teste falha
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-testes
+          path: report.xml
+
+      - name: Auditoria de dependências (pip-audit)
+        run: pip-audit -r requirements.txt
+
+      - name: Análise estática de segurança (Bandit)
+        run: bandit -r app
+
+  # Entrega: constrói a imagem e publica no GHCR.
+  # Só em push na main ou tag v*; nunca em pull request.
+  build-and-push:
+    needs: ci
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Login no GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Gerar tags da imagem
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern=v{{version}}
+
+      - name: Build e push da imagem
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Na tag v1.0.0 a versão é "v1.0.0"; na main é o SHA do commit.
+          build-args: |
+            APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+
+      - name: Scan da imagem (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          severity: CRITICAL
+          ignore-unfixed: true # só falha se já existir correção disponível
+          exit-code: "1"
