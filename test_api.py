@@ -2,8 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.regras import pode_transicionar
+from main import app, pode_transicionar
 
 
 @pytest.fixture

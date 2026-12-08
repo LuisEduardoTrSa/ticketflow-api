@@ -47,7 +47,7 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1      # Windows (PowerShell)
 source .venv/bin/activate       # Linux/macOS
 pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
+uvicorn main:app --reload
 ```
 
 ## Como rodar direto da imagem publicada

@@ -13,7 +13,7 @@ git checkout -b fix/permitir-reabrir-chamado
 
 ## 2. Introduzir o erro
 
-Em `app/regras.py`, troque `"fechado": set(),` por:
+Em `main.py`, troque `"fechado": set(),` por:
 
 ```python
     "fechado": {"aberto"},
@@ -22,7 +22,7 @@ Em `app/regras.py`, troque `"fechado": set(),` por:
 ## 3. Enviar e abrir o Pull Request
 
 ```bash
-git add app/regras.py
+git add main.py
 git commit -m "fix: permite reabrir chamado fechado"
 git push -u origin fix/permitir-reabrir-chamado
 ```
@@ -35,8 +35,8 @@ No GitHub: **Pull requests > New pull request**, de
 Na aba **Checks** do PR, o job `ci` falha na etapa de testes:
 
 ```
-FAILED tests/test_api.py::test_chamado_fechado_nao_pode_ser_reaberto
-FAILED tests/test_api.py::test_transicoes_proibidas
+FAILED test_api.py::test_chamado_fechado_nao_pode_ser_reaberto
+FAILED test_api.py::test_transicoes_proibidas
 ```
 
 O job `build-and-push` não roda, então nenhuma imagem com erro é publicada.
@@ -47,7 +47,7 @@ Copie o link dessa execução para as **Evidências** do README.
 Volte a linha para `"fechado": set(),` e envie:
 
 ```bash
-git add app/regras.py
+git add main.py
 git commit -m "fix: chamado fechado volta a não poder ser reaberto"
 git push
 ```

@@ -1,17 +1,15 @@
 """TicketFlow: API simples de Help Desk."""
 import logging
 import os
+import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-
-from app import db
-from app.regras import pode_transicionar
 
 APP_VERSION = os.getenv("APP_VERSION", "dev")
 
@@ -21,6 +19,59 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
 )
 log = logging.getLogger("ticketflow")
+
+
+# ---------- Regras de negócio ----------
+
+# Para cada status atual, quais são os próximos status permitidos.
+# Chamado fechado não pode ser reaberto nem alterado.
+TRANSICOES = {
+    "aberto": {"em_andamento", "fechado"},
+    "em_andamento": {"fechado"},
+    "fechado": set(),
+}
+
+
+def pode_transicionar(atual: str, novo: str) -> bool:
+    return novo in TRANSICOES.get(atual, set())
+
+
+# ---------- Banco de dados (SQLite, sem ORM) ----------
+
+@contextmanager
+def conectar():
+    # O caminho é lido a cada conexão: assim os testes podem trocar o banco.
+    con = sqlite3.connect(os.getenv("DATABASE_PATH", "ticketflow.db"))
+    con.row_factory = sqlite3.Row  # permite acessar colunas pelo nome
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def criar_tabela():
+    with conectar() as con:
+        con.execute(
+            """CREATE TABLE IF NOT EXISTS chamados (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titulo TEXT NOT NULL,
+                descricao TEXT NOT NULL,
+                prioridade TEXT NOT NULL,
+                status TEXT NOT NULL,
+                criado_em TEXT NOT NULL
+            )"""
+        )
+
+
+def buscar(con, chamado_id: int) -> dict:
+    linha = con.execute("SELECT * FROM chamados WHERE id = ?", (chamado_id,)).fetchone()
+    if linha is None:
+        raise HTTPException(status_code=404, detail="Chamado não encontrado")
+    return dict(linha)
+
+
+# ---------- API ----------
 
 Status = Literal["aberto", "em_andamento", "fechado"]
 
@@ -37,7 +88,7 @@ class NovoStatus(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.criar_tabela()  # o banco é criado sozinho ao subir a aplicação
+    criar_tabela()  # o banco é criado sozinho ao subir a aplicação
     yield
 
 
@@ -60,18 +111,11 @@ async def registrar_requisicao(request: Request, call_next):
     return resposta
 
 
-def buscar(con, chamado_id: int) -> dict:
-    linha = con.execute("SELECT * FROM chamados WHERE id = ?", (chamado_id,)).fetchone()
-    if linha is None:
-        raise HTTPException(status_code=404, detail="Chamado não encontrado")
-    return dict(linha)
-
-
 @app.get("/health")
 def health():
     corpo = {"status": "ok", "app": "TicketFlow", "versao": APP_VERSION}
     try:
-        with db.conectar() as con:
+        with conectar() as con:
             con.execute("SELECT 1")
     except Exception:
         log.exception("Health check falhou: banco não respondeu")
@@ -82,7 +126,7 @@ def health():
 @app.post("/chamados", status_code=201)
 def abrir_chamado(dados: ChamadoNovo):
     criado_em = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    with db.conectar() as con:
+    with conectar() as con:
         cursor = con.execute(
             "INSERT INTO chamados (titulo, descricao, prioridade, status, criado_em)"
             " VALUES (?, ?, ?, 'aberto', ?)",
@@ -95,7 +139,7 @@ def abrir_chamado(dados: ChamadoNovo):
 
 @app.get("/chamados")
 def listar_chamados(status: Optional[Status] = None):
-    with db.conectar() as con:
+    with conectar() as con:
         if status:
             linhas = con.execute("SELECT * FROM chamados WHERE status = ?", (status,))
         else:
@@ -105,13 +149,13 @@ def listar_chamados(status: Optional[Status] = None):
 
 @app.get("/chamados/{chamado_id}")
 def detalhar_chamado(chamado_id: int):
-    with db.conectar() as con:
+    with conectar() as con:
         return buscar(con, chamado_id)
 
 
 @app.patch("/chamados/{chamado_id}/status")
 def alterar_status(chamado_id: int, dados: NovoStatus):
-    with db.conectar() as con:
+    with conectar() as con:
         atual = buscar(con, chamado_id)["status"]
         if not pode_transicionar(atual, dados.status):
             log.warning("Chamado %s: transição negada %s -> %s", chamado_id, atual, dados.status)
@@ -123,6 +167,6 @@ def alterar_status(chamado_id: int, dados: NovoStatus):
 
 @app.delete("/chamados/{chamado_id}", status_code=204)
 def remover_chamado(chamado_id: int):
-    with db.conectar() as con:
+    with conectar() as con:
         buscar(con, chamado_id)
         con.execute("DELETE FROM chamados WHERE id = ?", (chamado_id,))

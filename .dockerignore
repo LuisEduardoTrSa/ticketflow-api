@@ -3,7 +3,7 @@
 .env
 .venv
 venv
-tests
+test_api.py
 __pycache__
 *.pyc
 .pytest_cache

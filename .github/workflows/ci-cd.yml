@@ -43,7 +43,7 @@ jobs:
         run: pip-audit -r requirements.txt
 
       - name: Análise estática de segurança (Bandit)
-        run: bandit -r app
+        run: bandit main.py
 
   # Entrega: constrói a imagem e publica no GHCR.
   # Só em push na main ou tag v*; nunca em pull request.
