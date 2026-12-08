@@ -1,0 +1,19 @@
+# Desenvolvimento: constrói a imagem localmente.
+# Uso: docker compose up --build
+services:
+  api:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_PATH: ${DATABASE_PATH:-/data/ticketflow.db}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ticketflow-data:/data
+    restart: unless-stopped
+
+volumes:
+  ticketflow-data:

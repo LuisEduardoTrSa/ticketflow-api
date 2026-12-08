@@ -1,0 +1,18 @@
+# Implantação: usa a imagem pronta (artefato) publicada no GHCR.
+# Atualização e rollback são feitos só trocando IMAGE_TAG:
+#   IMAGE_TAG=v1.1.0 docker compose -f docker-compose.prod.yml up -d
+#   IMAGE_TAG=v1.0.0 docker compose -f docker-compose.prod.yml up -d
+services:
+  api:
+    image: ghcr.io/luiseduardotrsa/ticketflow-api:${IMAGE_TAG:-latest}
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_PATH: ${DATABASE_PATH:-/data/ticketflow.db}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ticketflow-data:/data
+    restart: unless-stopped
+
+volumes:
+  ticketflow-data:
