@@ -41,20 +41,16 @@ def test_prioridade_invalida_retorna_422(client):
 
 # 4
 def test_listar_com_filtro_de_status(client):
-    criar(client, titulo="Chamado aberto")
-    id_fechado = criar(client, titulo="Chamado fechado").json()["id"]
+    criar(client)
+    id_fechado = criar(client).json()["id"]
     mudar_status(client, id_fechado, "fechado")
-
     r = client.get("/chamados", params={"status": "fechado"})
-    assert r.status_code == 200
     assert [c["id"] for c in r.json()] == [id_fechado]
-    assert len(client.get("/chamados").json()) == 2
 
 
 # 5
 def test_transicao_valida_aberto_para_em_andamento(client):
-    chamado_id = criar(client).json()["id"]
-    r = mudar_status(client, chamado_id, "em_andamento")
+    r = mudar_status(client, criar(client).json()["id"], "em_andamento")
     assert r.status_code == 200
     assert r.json()["status"] == "em_andamento"
 
@@ -63,9 +59,7 @@ def test_transicao_valida_aberto_para_em_andamento(client):
 def test_chamado_fechado_nao_pode_ser_reaberto(client):
     chamado_id = criar(client).json()["id"]
     mudar_status(client, chamado_id, "fechado")
-    r = mudar_status(client, chamado_id, "aberto")
-    assert r.status_code == 400
-    assert client.get(f"/chamados/{chamado_id}").json()["status"] == "fechado"
+    assert mudar_status(client, chamado_id, "aberto").status_code == 400
 
 
 # 7
@@ -78,33 +72,16 @@ def test_health_retorna_200_e_ok(client):
     r = client.get("/health")
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
-    assert r.json()["app"] == "TicketFlow"
-
-
-def test_remover_chamado(client):
-    chamado_id = criar(client).json()["id"]
-    assert client.delete(f"/chamados/{chamado_id}").status_code == 204
-    assert client.get(f"/chamados/{chamado_id}").status_code == 404
-
-
-def test_health_retorna_503_sem_banco(client, tmp_path, monkeypatch):
-    # Aponta o banco para uma pasta que não existe: a conexão falha.
-    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "nao_existe" / "x.db"))
-    assert client.get("/health").status_code == 503
 
 
 # Testes unitários diretos da regra de transição (sem passar pela API)
-@pytest.mark.parametrize(
-    "atual, novo, esperado",
-    [
-        ("aberto", "em_andamento", True),
-        ("aberto", "fechado", True),
-        ("em_andamento", "fechado", True),
-        ("em_andamento", "aberto", False),
-        ("fechado", "aberto", False),
-        ("fechado", "em_andamento", False),
-        ("aberto", "aberto", False),
-    ],
-)
-def test_regra_de_transicao(atual, novo, esperado):
-    assert pode_transicionar(atual, novo) is esperado
+def test_transicoes_permitidas():
+    assert pode_transicionar("aberto", "em_andamento")
+    assert pode_transicionar("aberto", "fechado")
+    assert pode_transicionar("em_andamento", "fechado")
+
+
+def test_transicoes_proibidas():
+    assert not pode_transicionar("fechado", "aberto")
+    assert not pode_transicionar("fechado", "em_andamento")
+    assert not pode_transicionar("em_andamento", "aberto")

@@ -1,10 +1,7 @@
 # Roteiro da falha controlada
 
-Objetivo: mostrar o pipeline **barrando um erro de regra de negócio** antes
-de ele chegar à `main`, e depois aprovando a correção.
-
-A falha: permitir que um chamado `fechado` seja reaberto. O teste 6
-(`test_chamado_fechado_nao_pode_ser_reaberto`) existe exatamente para impedir isso.
+Objetivo: mostrar o pipeline barrando um erro antes de ele chegar à `main`.
+O erro: permitir que um chamado fechado seja reaberto.
 
 ## 1. Criar a branch
 
@@ -16,17 +13,13 @@ git checkout -b fix/permitir-reabrir-chamado
 
 ## 2. Introduzir o erro
 
-Em `app/regras.py`, troque a linha do status `fechado`:
+Em `app/regras.py`, troque `"fechado": set(),` por:
 
 ```python
-# antes
-    "fechado": set(),
-
-# depois (ERRADO de propósito)
     "fechado": {"aberto"},
 ```
 
-## 3. Commit e push
+## 3. Enviar e abrir o Pull Request
 
 ```bash
 git add app/regras.py
@@ -34,41 +27,24 @@ git commit -m "fix: permite reabrir chamado fechado"
 git push -u origin fix/permitir-reabrir-chamado
 ```
 
-## 4. Abrir o Pull Request
+No GitHub: **Pull requests > New pull request**, de
+`fix/permitir-reabrir-chamado` para `main`.
 
-Pelo site: **Pull requests > New pull request**, base `main`, compare
-`fix/permitir-reabrir-chamado`. Ou pelo GitHub CLI:
+## 4. Ver o pipeline falhar
 
-```bash
-gh pr create --base main --title "fix: permite reabrir chamado fechado" --body "Falha controlada para demonstração do pipeline."
-```
-
-## 5. Ver o pipeline falhar
-
-Na aba **Checks** do PR (ou em **Actions**), o job `ci` fica vermelho na
-etapa **Testes (pytest)**. No log aparecem:
+Na aba **Checks** do PR, o job `ci` falha na etapa de testes:
 
 ```
-FAILED tests/test_api.py::test_chamado_fechado_nao_pode_ser_reaberto - assert 200 == 400
-FAILED tests/test_api.py::test_regra_de_transicao[fechado-aberto-False]
+FAILED tests/test_api.py::test_chamado_fechado_nao_pode_ser_reaberto
+FAILED tests/test_api.py::test_transicoes_proibidas
 ```
 
-O que observar e registrar:
+O job `build-and-push` não roda, então nenhuma imagem com erro é publicada.
+Copie o link dessa execução para as **Evidências** do README.
 
-- o teste de API (teste 6) e o teste unitário da mesma regra falham;
-- o job `build-and-push` **não roda**: nenhuma imagem com o erro é publicada;
-- com a `main` protegida, o botão de merge fica bloqueado;
-- o relatório `relatorio-testes` fica disponível em **Artifacts**.
+## 5. Corrigir
 
-Copie o link dessa execução para a seção **Evidências** do README.
-
-## 6. Corrigir
-
-Em `app/regras.py`, volte a linha ao original:
-
-```python
-    "fechado": set(),
-```
+Volte a linha para `"fechado": set(),` e envie:
 
 ```bash
 git add app/regras.py
@@ -76,25 +52,7 @@ git commit -m "fix: chamado fechado volta a não poder ser reaberto"
 git push
 ```
 
-## 7. Ver o pipeline passar
+## 6. Ver o pipeline passar
 
-O push atualiza o mesmo PR e dispara o pipeline de novo; agora o job `ci`
-fica verde. Copie o link dessa execução para as **Evidências**.
-
-## 8. Encerrar
-
-Como a branch termina com o mesmo conteúdo da `main`, o PR pode ser fechado
-sem merge:
-
-```bash
-gh pr close fix/permitir-reabrir-chamado --delete-branch
-git checkout main
-```
-
-## (Opcional) Conferir localmente antes
-
-```bash
-pytest
-```
-
-Com o erro do passo 2, o `pytest` local já mostra as mesmas duas falhas.
+O mesmo PR roda o pipeline de novo e agora fica verde. Copie o link para as
+**Evidências** e feche o PR.
