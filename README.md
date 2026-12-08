@@ -46,7 +46,7 @@ Compose, GitHub Actions, GHCR, pip-audit, Bandit e Trivy.
 python -m venv .venv
 .venv\Scripts\Activate.ps1      # Windows (PowerShell)
 source .venv/bin/activate       # Linux/macOS
-pip install -r requirements-dev.txt
+pip install fastapi uvicorn
 uvicorn main:app --reload
 ```
 
@@ -80,7 +80,7 @@ curl -X DELETE http://localhost:8000/chamados/1
 ## Como rodar os testes
 
 ```bash
-pip install -r requirements-dev.txt
+pip install fastapi uvicorn pytest httpx
 pytest
 ```
 

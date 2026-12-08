@@ -24,10 +24,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
 
       - name: Instalar dependências
-        run: pip install -r requirements-dev.txt
+        run: pip install fastapi==0.165.2 uvicorn==0.56.0 pytest httpx pip-audit bandit
 
       - name: Testes (pytest)
         run: pytest -v --junitxml=report.xml
@@ -40,7 +39,7 @@ jobs:
           path: report.xml
 
       - name: Auditoria de dependências (pip-audit)
-        run: pip-audit -r requirements.txt
+        run: pip-audit
 
       - name: Análise estática de segurança (Bandit)
         run: bandit main.py

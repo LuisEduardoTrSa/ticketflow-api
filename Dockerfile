@@ -12,9 +12,8 @@ ENV APP_VERSION=${APP_VERSION} \
 
 WORKDIR /app
 
-# Só as dependências de produção (sem pytest, bandit etc.)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Só as dependências de produção, com versão fixa (sem pytest, bandit etc.)
+RUN pip install --no-cache-dir fastapi==0.165.2 uvicorn==0.56.0
 
 COPY main.py .
 
